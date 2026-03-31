@@ -1,0 +1,86 @@
+name: AI Code Validator
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Lint · Test · Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ── Python setup ──────────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      # ── Node setup ────────────────────────────────────────────
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      # ── Linting ───────────────────────────────────────────────
+      - name: "[LINT] Ruff — Python"
+        id: ruff
+        run: ruff check src/python/ --output-format=github
+        continue-on-error: true
+
+      - name: "[LINT] ESLint — JavaScript"
+        id: eslint
+        run: npx eslint src/js/ --format stylish
+        continue-on-error: true
+
+      # ── Tests ─────────────────────────────────────────────────
+      - name: "[TEST] pytest"
+        id: pytest
+        run: pytest tests/ -v --tb=short --junitxml=reports/pytest.xml
+        continue-on-error: true
+
+      # ── Security ──────────────────────────────────────────────
+      - name: "[SECURITY] Bandit — Python"
+        id: bandit
+        run: bandit -r src/python/ -f json -o reports/bandit.json || true
+
+      - name: "[SECURITY] npm audit — JavaScript"
+        id: npm_audit
+        run: npm audit --json > reports/npm_audit.json || true
+
+      # ── Report ────────────────────────────────────────────────
+      - name: Generate pass/fail report
+        run: python scripts/generate_report.py
+        env:
+          RUFF_EXIT: ${{ steps.ruff.outcome }}
+          ESLINT_EXIT: ${{ steps.eslint.outcome }}
+          PYTEST_EXIT: ${{ steps.pytest.outcome }}
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-reports
+          path: reports/
+
+      - name: Print summary
+        run: cat reports/summary.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Fail if any check failed
+        run: |
+          if grep -q "FAIL" reports/summary.md; then
+            echo "One or more checks failed. See summary above."
+            exit 1
+          fi

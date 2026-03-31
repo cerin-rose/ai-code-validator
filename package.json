@@ -1,0 +1,13 @@
+{
+  "name": "ai-code-validator",
+  "version": "1.0.0",
+  "description": "MVP: automated lint, test, and security checks for AI-generated code",
+  "scripts": {
+    "lint": "eslint src/js/",
+    "audit": "npm audit"
+  },
+  "devDependencies": {
+    "eslint": "^9.3.0",
+    "@eslint/js": "^9.3.0"
+  }
+}
